@@ -1,0 +1,38 @@
+#version 450
+#extension GL_ARB_gpu_shader_fp64 : enable
+
+// Reduces points[].hits to a single maximum value.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "compute_common.glsl"
+
+layout(std430, binding = 0) buffer Points { Point points[]; };
+layout(std430, binding = 1) buffer Out { uint outPixels[]; };
+layout(std430, binding = 2) buffer MaxHit { uint maxHit; };
+
+layout(push_constant) uniform Params {
+    REAL z0x, z0y;
+    REAL c0x, c0y;
+    REAL d;
+    REAL minX, maxX, minY, maxY;
+    uint n, N, w, h, seed, samples;
+} pc;
+
+shared uint sm[64];
+
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint y = gl_GlobalInvocationID.y;
+    uint tid = gl_LocalInvocationIndex;
+
+    sm[tid] = (x < pc.w && y < pc.h) ? points[y * pc.w + x].hits : 0u;
+    barrier();
+
+    for (uint stride = 32u; stride > 0u; stride >>= 1u) {
+        if (tid < stride) sm[tid] = max(sm[tid], sm[tid + stride]);
+        barrier();
+    }
+
+    if (tid == 0u) atomicMax(maxHit, sm[0]);
+}

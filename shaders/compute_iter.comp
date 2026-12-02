@@ -1,0 +1,106 @@
+#version 450
+#extension GL_ARB_gpu_shader_fp64 : enable
+
+// SET_ID 0 Mandelbrot, 1 Julia, 4 LogisticMap.
+// Coordinates are top-down: c0y/z0y are the top row's imaginary coordinate and
+// y increases downwards in the complex plane.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "compute_common.glsl"
+
+layout(std430, binding = 0) buffer Points { Point points[]; };
+layout(std430, binding = 1) buffer Out { uint outPixels[]; };
+layout(std430, binding = 2) buffer MaxHit { uint maxHit; };
+
+layout(push_constant) uniform Params {
+    REAL z0x, z0y;
+    REAL c0x, c0y;
+    REAL d;
+    REAL minX, maxX, minY, maxY;
+    uint n, N, w, h, seed, samples;
+} pc;
+
+#if SET_ID == 4
+// Scatter-only logistic pass. The standard Mandelbrot pipeline runs first (as
+// in the C++ code) to fill in `iterations`; here c is real (one value per
+// column) and z starts from the constant z0 for every pixel, producing the
+// classic bifurcation tree.
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint y = gl_GlobalInvocationID.y;
+    if (x >= pc.w || y >= pc.h) return;
+
+    uint idx = y * pc.w + x;
+    Point p = points[idx];
+
+    if (p.iterations < pc.N && p.pathIterations < pc.N) {
+        // `precise` emits SPIR-V NoContraction so the driver cannot fuse these
+        // chaotic-map iterations with FMA, keeping Vulkan in step with the CPU
+        // and CUDA backends.
+        precise REAL c = pc.c0x + REAL(x) * pc.d;
+        precise REAL zx = pc.z0x;
+        precise REAL zy = pc.z0y;
+        for (uint pi = 0u; pi < pc.N; ++pi) {
+            // pi == 0 is the initial z0 transient, not part of the map;
+            // plotting it on every orbit would draw a spurious horizontal line.
+            if (pi > 0 && pi >= p.pathIterations) {
+                int hx = int(floor((c - pc.c0x) / pc.d));
+                int hy = int(floor((pc.c0y - zx) / pc.d));
+                if (hx >= 0 && hx < int(pc.w) && hy >= 0 && hy < int(pc.h))
+                    atomicAdd(points[uint(hy) * pc.w + uint(hx)].hits, 1u);
+            }
+            precise REAL t = zx * zx - zy * zy + c;
+            zy = REAL(2.0) * zx * zy;
+            zx = t;
+        }
+        p.pathIterations = pc.N;
+    }
+
+    points[idx].pathIterations = p.pathIterations;
+}
+#else
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint y = gl_GlobalInvocationID.y;
+    if (x >= pc.w || y >= pc.h) return;
+
+    uint idx = y * pc.w + x;
+    Point p = points[idx];
+
+    REAL cx, cy, zx, zy;
+#if SET_ID == 0
+    // Mandelbrot: c varies per pixel, z starts from the fixed z0.
+    cx = pc.c0x + REAL(x) * pc.d;
+    cy = pc.c0y - REAL(y) * pc.d;
+    zx = (pc.n == 0u) ? pc.z0x : p.zx;
+    zy = (pc.n == 0u) ? pc.z0y : p.zy;
+#else
+    // Julia: c is fixed, z varies per pixel.
+    cx = pc.c0x;
+    cy = pc.c0y;
+    zx = (pc.n == 0u) ? (pc.z0x + REAL(x) * pc.d) : p.zx;
+    zy = (pc.n == 0u) ? (pc.z0y - REAL(y) * pc.d) : p.zy;
+#endif
+
+    uint i = pc.n;
+    if (pc.n == 0u || pc.n == p.iterations) {
+        for (;;) {
+            if (i >= pc.N || escaped(zx, zy)) {
+                p.iterations = i;
+                p.zx = zx;
+                p.zy = zy;
+                break;
+            }
+            REAL t = zx * zx - zy * zy + cx;
+            zy = REAL(2.0) * zx * zy + cy;
+            zx = t;
+            ++i;
+        }
+    }
+
+    points[idx].zx = p.zx;
+    points[idx].zy = p.zy;
+    points[idx].iterations = p.iterations;
+}
+#endif

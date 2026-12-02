@@ -1,0 +1,17 @@
+[package]
+name = "mandel-rs"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = ["vulkan", "cuda"]
+# Build the Vulkan compute backend (needs glslc at build time).
+vulkan = ["dep:ash"]
+# Build the CUDA compute backend (needs nvcc at build time).
+cuda = ["dep:cudarc"]
+
+[dependencies]
+gtk4 = "0.10"
+rayon = "1.10"
+ash = { version = "0.38", optional = true, default-features = false, features = ["loaded", "std"] }
+cudarc = { version = "0.19", optional = true, default-features = false, features = ["driver", "std", "fallback-dynamic-loading", "cuda-version-from-build-system", "fallback-latest"] }

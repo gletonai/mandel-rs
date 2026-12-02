@@ -1,0 +1,72 @@
+#version 450
+#extension GL_ARB_gpu_shader_fp64 : enable
+
+// SET_ID 2 BuddhaBrot, 3 Anti-BuddhaBrot.
+// One invocation per pixel; each invocation traces pc.samples random orbits.
+
+layout(local_size_x = 64) in;
+
+#include "compute_common.glsl"
+
+layout(std430, binding = 0) buffer Points { Point points[]; };
+layout(std430, binding = 1) buffer Out { uint outPixels[]; };
+layout(std430, binding = 2) buffer MaxHit { uint maxHit; };
+
+layout(push_constant) uniform Params {
+    REAL z0x, z0y;
+    REAL c0x, c0y;
+    REAL d;
+    REAL minX, maxX, minY, maxY;
+    uint n, N, w, h, seed, samples;
+} pc;
+
+void main() {
+    uint tid = gl_GlobalInvocationID.x;
+    uint total = pc.w * pc.h;
+    if (tid >= total) return;
+
+    uint rng = pcgHash(pc.seed ^ (tid * 2654435761u));
+
+    for (uint s = 0u; s < pc.samples; ++s) {
+        REAL cr = pc.minX + (pc.maxX - pc.minX) * REAL(nextUniform(rng));
+        REAL ci = pc.minY + (pc.maxY - pc.minY) * REAL(nextUniform(rng));
+
+        REAL zx = REAL(0.0);
+        REAL zy = REAL(0.0);
+        uint it = 0u;
+        for (; it < pc.N; ++it) {
+            if (escaped(zx, zy)) break;
+            REAL t = zx * zx - zy * zy + cr;
+            zy = REAL(2.0) * zx * zy + ci;
+            zx = t;
+        }
+
+#if SET_ID == 3
+        // Anti-Buddhabrot keeps orbits that stay bounded for N steps.
+        bool accumulate = (it >= pc.N);
+        uint limit = pc.N;
+#else
+        // BuddhaBrot keeps escaping orbits; skip very short ones, which only
+        // add a uniform z1=c disc.
+        bool accumulate = (it < pc.N && it >= 5u);
+        uint limit = it;
+#endif
+        if (!accumulate) continue;
+
+        zx = REAL(0.0);
+        zy = REAL(0.0);
+        for (uint i = 0u; i < limit; ++i) {
+            // Every orbit starts at z=0; that one point would dominate the
+            // max-hit normalisation and carries no image information.
+            if (zx != REAL(0.0) || zy != REAL(0.0)) {
+                int px = int(floor((zx - pc.c0x) / pc.d));
+                int py = int(floor((pc.c0y - zy) / pc.d));
+                if (px >= 0 && px < int(pc.w) && py >= 0 && py < int(pc.h))
+                    atomicAdd(points[uint(py) * pc.w + uint(px)].hits, 1u);
+            }
+            REAL t = zx * zx - zy * zy + cr;
+            zy = REAL(2.0) * zx * zy + ci;
+            zx = t;
+        }
+    }
+}

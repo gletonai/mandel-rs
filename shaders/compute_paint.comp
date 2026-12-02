@@ -1,0 +1,40 @@
+#version 450
+#extension GL_ARB_gpu_shader_fp64 : enable
+
+// PAINT_HITS 0 = escape-time gradient, 1 = hit-density gradient.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "compute_common.glsl"
+
+layout(std430, binding = 0) buffer Points { Point points[]; };
+layout(std430, binding = 1) buffer Out { uint outPixels[]; };
+layout(std430, binding = 2) buffer MaxHit { uint maxHit; };
+
+layout(push_constant) uniform Params {
+    REAL z0x, z0y;
+    REAL c0x, c0y;
+    REAL d;
+    REAL minX, maxX, minY, maxY;
+    uint n, N, w, h, seed, samples;
+} pc;
+
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint y = gl_GlobalInvocationID.y;
+    if (x >= pc.w || y >= pc.h) return;
+
+    uint idx = y * pc.w + x;
+    float intensity;
+
+#if PAINT_HITS
+    float maxHitValue = float(maxHit);
+    intensity = (maxHitValue > 0.0)
+        ? sqrt(float(points[idx].hits) / maxHitValue)
+        : 0.0;
+#else
+    intensity = float(points[idx].iterations) / float(pc.N);
+#endif
+
+    outPixels[idx] = packColor(intensity);
+}
