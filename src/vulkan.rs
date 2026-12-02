@@ -151,9 +151,9 @@ unsafe fn create_instance(entry: &Entry) -> Result<Instance, String> {
     let name = CStr::from_bytes_with_nul(b"mandel-rs\0").expect("static CStr");
     let application = vk::ApplicationInfo::default()
         .application_name(name)
-        .application_version(vk::make_api_version(0, 0, 1, 0))
+        .application_version(vk::make_api_version(0, 0, 1, 1))
         .engine_name(name)
-        .engine_version(vk::make_api_version(0, 0, 1, 0))
+        .engine_version(vk::make_api_version(0, 0, 1, 1))
         .api_version(vk::make_api_version(0, 1, 1, 0));
     let info = vk::InstanceCreateInfo::default().application_info(&application);
     entry
@@ -497,11 +497,11 @@ impl VulkanBackend {
 
     fn params_f(job: &Job, geometry: &Geometry) -> ParamsF {
         let (z0x, z0y, c0x, c0y) = match job.set {
-            SetKind::Mandelbrot | SetKind::LogisticMap => {
-                (job.z0.0, job.z0.1, geometry.c0x, geometry.c0y)
-            }
+            SetKind::Mandelbrot
+            | SetKind::LogisticMap
+            | SetKind::Buddhabrot
+            | SetKind::AntiBuddhabrot => (job.z0.0, job.z0.1, geometry.c0x, geometry.c0y),
             SetKind::Julia => (geometry.z0x, geometry.z0y, job.c0.0, job.c0.1),
-            _ => (geometry.z0x, geometry.z0y, geometry.c0x, geometry.c0y),
         };
         let samples = match job.set {
             SetKind::Buddhabrot => 2048,
@@ -530,11 +530,11 @@ impl VulkanBackend {
 
     fn params_d(job: &Job, geometry: &Geometry) -> ParamsD {
         let (z0x, z0y, c0x, c0y) = match job.set {
-            SetKind::Mandelbrot | SetKind::LogisticMap => {
-                (job.z0.0, job.z0.1, geometry.c0x, geometry.c0y)
-            }
+            SetKind::Mandelbrot
+            | SetKind::LogisticMap
+            | SetKind::Buddhabrot
+            | SetKind::AntiBuddhabrot => (job.z0.0, job.z0.1, geometry.c0x, geometry.c0y),
             SetKind::Julia => (geometry.z0x, geometry.z0y, job.c0.0, job.c0.1),
-            _ => (geometry.z0x, geometry.z0y, geometry.c0x, geometry.c0y),
         };
         let samples = match job.set {
             SetKind::Buddhabrot => 2048,

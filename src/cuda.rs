@@ -259,6 +259,8 @@ macro_rules! launch_buddha {
         let mut d = $g.d as $t;
         let mut c0x = $g.c0x as $t;
         let mut c0y = $g.c0y as $t;
+        let mut z0x = $job.z0.0 as $t;
+        let mut z0y = $job.z0.1 as $t;
         let mut minx = $g.minx as $t;
         let mut maxx = $g.maxx as $t;
         let mut miny = $g.miny as $t;
@@ -276,8 +278,9 @@ macro_rules! launch_buddha {
         let grid = (total.div_ceil(256), 1, 1);
         let block = (256, 1, 1);
 
-        let mut args =
-            cuda_args!(points, w, h, c0x, c0y, d, minx, maxx, miny, maxy, end, seed, samples);
+        let mut args = cuda_args!(
+            points, w, h, c0x, c0y, z0x, z0y, d, minx, maxx, miny, maxy, end, seed, samples
+        );
         $self.launch(iter_name, grid, block, &mut args)?;
 
         $self.clear_max()?;

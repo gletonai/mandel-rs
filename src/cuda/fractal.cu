@@ -155,7 +155,8 @@ __device__ void logisticBody(Point<T> *points, unsigned int w, unsigned int h,
 
 template <class T, bool ANTI>
 __device__ void buddhaBody(Point<T> *points, unsigned int w, unsigned int h,
-                           T c0x, T c0y, T d, T minx, T maxx, T miny, T maxy,
+                           T c0x, T c0y, T z0x, T z0y, T d,
+                           T minx, T maxx, T miny, T maxy,
                            unsigned int end, unsigned int seed,
                            unsigned int samples) {
     unsigned int tid = blockIdx.x * blockDim.x + threadIdx.x;
@@ -167,8 +168,8 @@ __device__ void buddhaBody(Point<T> *points, unsigned int w, unsigned int h,
         T cr = minx + (maxx - minx) * (T)nextUniform(rng);
         T ci = miny + (maxy - miny) * (T)nextUniform(rng);
 
-        T zx = (T)0;
-        T zy = (T)0;
+        T zx = z0x;
+        T zy = z0y;
         unsigned int it = 0u;
         for (; it < end; ++it) {
             if (escaped(zx, zy)) break;
@@ -188,10 +189,12 @@ __device__ void buddhaBody(Point<T> *points, unsigned int w, unsigned int h,
         }
         if (!accumulate) continue;
 
-        zx = (T)0;
-        zy = (T)0;
+        zx = z0x;
+        zy = z0y;
+        // The first point is the z0 parameter, shared by every orbit; plotting
+        // it would dominate the max-hit normalisation.
         for (unsigned int i = 0u; i < limit; ++i) {
-            if (zx != (T)0 || zy != (T)0) {
+            if (i > 0u) {
                 int px = (int)dev_floor((zx - c0x) / d);
                 int py = (int)dev_floor((c0y - zy) / d);
                 if (px >= 0 && px < (int)w && py >= 0 && py < (int)h)
@@ -270,18 +273,18 @@ __device__ void maxHitsBody(const Point<T> *points, unsigned int *maxHit,
         logisticBody<T>(points, w, h, c0x, c0y, z0x, z0y, d, end);            \
     }                                                                         \
     extern "C" __global__ void buddha_##suffix(                               \
-        Point<T> *points, unsigned int w, unsigned int h, T c0x, T c0y, T d, \
-        T minx, T maxx, T miny, T maxy, unsigned int end, unsigned int seed, \
-        unsigned int samples) {                                               \
-        buddhaBody<T, false>(points, w, h, c0x, c0y, d, minx, maxx, miny,     \
-                             maxy, end, seed, samples);                       \
+        Point<T> *points, unsigned int w, unsigned int h, T c0x, T c0y,      \
+        T z0x, T z0y, T d, T minx, T maxx, T miny, T maxy,                   \
+        unsigned int end, unsigned int seed, unsigned int samples) {         \
+        buddhaBody<T, false>(points, w, h, c0x, c0y, z0x, z0y, d, minx,       \
+                             maxx, miny, maxy, end, seed, samples);           \
     }                                                                         \
     extern "C" __global__ void antibuddha_##suffix(                           \
-        Point<T> *points, unsigned int w, unsigned int h, T c0x, T c0y, T d, \
-        T minx, T maxx, T miny, T maxy, unsigned int end, unsigned int seed, \
-        unsigned int samples) {                                               \
-        buddhaBody<T, true>(points, w, h, c0x, c0y, d, minx, maxx, miny,      \
-                            maxy, end, seed, samples);                        \
+        Point<T> *points, unsigned int w, unsigned int h, T c0x, T c0y,      \
+        T z0x, T z0y, T d, T minx, T maxx, T miny, T maxy,                   \
+        unsigned int end, unsigned int seed, unsigned int samples) {         \
+        buddhaBody<T, true>(points, w, h, c0x, c0y, z0x, z0y, d, minx,        \
+                            maxx, miny, maxy, end, seed, samples);            \
     }                                                                         \
     extern "C" __global__ void paint_escape_##suffix(                         \
         const Point<T> *points, unsigned int *out, unsigned int w,           \

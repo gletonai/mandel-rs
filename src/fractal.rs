@@ -335,9 +335,9 @@ impl<T: Real> State<T> {
         let budget = orbit_budget(w, h) * if anti { 2 } else { 1 };
         let end = job.end.max(1);
 
-        // The C++ code samples a region expanded by 1.5x around the view
-        // centre. On a CPU most of those samples are wasted outside the frame,
-        // so sample exactly the visible rectangle for a denser result.
+        // Both implementations sample exactly the visible rectangle, so every
+        // random orbit starts in frame. The CPU budget is much smaller than the
+        // GPU's 2048/4096 samples per pixel.
         let cx = job.c0.0;
         let cy = job.c0.1;
         let rx = w as f64 * d;
@@ -357,8 +357,8 @@ impl<T: Real> State<T> {
             let cr = minx + (maxx - minx) * rng.uniform();
             let ci = miny + (maxy - miny) * rng.uniform();
 
-            let mut zx = 0.0f64;
-            let mut zy = 0.0f64;
+            let mut zx = job.z0.0;
+            let mut zy = job.z0.1;
             let mut it = 0u32;
             while it < end {
                 if zx * zx + zy * zy > 4.0 {
@@ -381,20 +381,15 @@ impl<T: Real> State<T> {
                 return;
             }
 
-            zx = 0.0;
-            zy = 0.0;
-            for _ in 0..limit {
+            zx = job.z0.0;
+            zy = job.z0.1;
+            for i in 0..limit {
                 let px = ((zx - c0x) / d).floor();
                 let py = ((c0y - zy) / d).floor();
-                // Every orbit starts at z=0, so plotting that one point would
-                // give the centre pixel a hit per orbit and dominate the
-                // max-hit normalisation. It carries no image information.
-                if (zx != 0.0 || zy != 0.0)
-                    && px >= 0.0
-                    && px < w as f64
-                    && py >= 0.0
-                    && py < h as f64
-                {
+                // Every orbit starts at the z0 parameter; that first point is
+                // identical for all orbits and would dominate the max-hit
+                // normalisation. It carries no image information.
+                if i > 0 && px >= 0.0 && px < w as f64 && py >= 0.0 && py < h as f64 {
                     hits[py as usize * w + px as usize].fetch_add(1, Ordering::Relaxed);
                 }
                 let t = zx * zx - zy * zy + cr;

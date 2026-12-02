@@ -31,8 +31,8 @@ void main() {
         REAL cr = pc.minX + (pc.maxX - pc.minX) * REAL(nextUniform(rng));
         REAL ci = pc.minY + (pc.maxY - pc.minY) * REAL(nextUniform(rng));
 
-        REAL zx = REAL(0.0);
-        REAL zy = REAL(0.0);
+        REAL zx = pc.z0x;
+        REAL zy = pc.z0y;
         uint it = 0u;
         for (; it < pc.N; ++it) {
             if (escaped(zx, zy)) break;
@@ -53,12 +53,12 @@ void main() {
 #endif
         if (!accumulate) continue;
 
-        zx = REAL(0.0);
-        zy = REAL(0.0);
+        zx = pc.z0x;
+        zy = pc.z0y;
+        // The first point is the z0 parameter, shared by every orbit; plotting
+        // it would dominate the max-hit normalisation.
         for (uint i = 0u; i < limit; ++i) {
-            // Every orbit starts at z=0; that one point would dominate the
-            // max-hit normalisation and carries no image information.
-            if (zx != REAL(0.0) || zy != REAL(0.0)) {
+            if (i > 0u) {
                 int px = int(floor((zx - pc.c0x) / pc.d));
                 int py = int(floor((pc.c0y - zy) / pc.d));
                 if (px >= 0 && px < int(pc.w) && py >= 0 && py < int(pc.h))
