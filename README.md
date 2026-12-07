@@ -12,7 +12,8 @@ Compute runs through interchangeable backends, selected at build time and at
 runtime like the C++ app:
 
 - **CPU** — rayon, both `f32` and `f64`.
-- **CUDA** — `cudarc`, per-architecture SASS cubins compiled by `build.rs`.
+- **CUDA** — `cudarc`, per-architecture SASS cubins (and PTX) compiled by
+  `build.rs`.
 - **Vulkan compute** — `ash`, GLSL compute shaders compiled to SPIR-V by
   `build.rs`.
 
@@ -37,6 +38,20 @@ module, 4.6 or newer). On Gentoo that is `gui-libs/gtk` with headers.
 `glslc` (shaderc) is needed for Vulkan and `nvcc` (CUDA toolkit) for CUDA; the
 build script disables a backend with a `cargo:warning` if its tool is missing,
 matching the C++ build's handling of a missing CUDA toolkit.
+
+`CUDAARCHS` selects the CUDA architectures `build.rs` compiles, using the
+standard CMake variable's environment form. Unset means this machine's cards
+(`native`); it also accepts `all`, `all-major`, or a `;`/`,`/space separated
+list of `89`, `8.9`, `sm_89`, `89-real`, `89-virtual`, `8.9+PTX`. A bare
+architecture builds both a cubin and PTX; the runtime prefers a matching cubin
+and falls back to PTX.
+
+```sh
+CUDAARCHS=89 cargo build --release --no-default-features --features cuda
+```
+
+On a build machine whose GPU cannot be queried, set `CUDAARCHS` explicitly
+(for example `all`); otherwise the CUDA backend is disabled with a warning.
 
 ## Controls
 
