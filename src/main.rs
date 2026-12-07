@@ -13,7 +13,7 @@ mod ui;
 mod vulkan;
 
 use backend::ComputeApi;
-use fractal::{Complex, Job, Precision, SetKind};
+use fractal::{samples_for, Complex, Job, Precision, SetKind};
 use gtk4::gio::prelude::ApplicationExtManual;
 use gtk4::prelude::*;
 use std::fs::File;
@@ -110,6 +110,7 @@ fn headless(args: &[String]) -> Result<(), String> {
             height,
             begin,
             end,
+            samples: samples_for(width, height, end, set == SetKind::AntiBuddhabrot, 1.0),
             seed: (begin as u64)
                 .wrapping_mul(2_654_435_761)
                 .wrapping_add(0x9e37_79b9),

@@ -270,7 +270,7 @@ macro_rules! launch_buddha {
         let mut total = w * h;
         let mut end = $job.end;
         let mut seed = $job.seed as u32;
-        let mut samples: u32 = if $anti { 4096 } else { 2048 };
+        let mut samples: u32 = $job.samples.max(1);
         let mut d = $g.d as $t;
         let mut c0x = $g.c0x as $t;
         let mut c0y = $g.c0y as $t;

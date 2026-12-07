@@ -74,7 +74,12 @@ Keyboard shortcuts match the Qt build:
 | `H` | Toggle the HUD |
 | `M` `J` `B` `A` `L` | Mandelbrot / Julia / Buddhabrot / Anti-Buddhabrot / LogisticMap |
 | `R` | Reset view |
+| `+` / `-` (also keypad) | Increase / decrease orbit quality (Buddhabrot sets) |
 | `F11` | Fullscreen |
+
+Orbit quality scales the same dynamic budget for all backends: fewer
+orbits/pixel as the iteration limit or the resolution grows, with the resulting
+value shown in the HUD.
 
 The **Menu** button in the header bar exposes the same actions. When more than
 one backend is compiled, the menu also has a **Backend** group with CPU, CUDA

@@ -504,8 +504,7 @@ impl VulkanBackend {
             SetKind::Julia => (geometry.z0x, geometry.z0y, job.c0.0, job.c0.1),
         };
         let samples = match job.set {
-            SetKind::Buddhabrot => 2048,
-            SetKind::AntiBuddhabrot => 4096,
+            SetKind::Buddhabrot | SetKind::AntiBuddhabrot => job.samples.max(1),
             _ => 0,
         };
 
@@ -537,8 +536,7 @@ impl VulkanBackend {
             SetKind::Julia => (geometry.z0x, geometry.z0y, job.c0.0, job.c0.1),
         };
         let samples = match job.set {
-            SetKind::Buddhabrot => 2048,
-            SetKind::AntiBuddhabrot => 4096,
+            SetKind::Buddhabrot | SetKind::AntiBuddhabrot => job.samples.max(1),
             _ => 0,
         };
 

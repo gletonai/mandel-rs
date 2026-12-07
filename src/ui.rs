@@ -11,9 +11,10 @@
 //!   middle+wheel / X1 / X2  change the iteration budget
 //!   wheel       zoom
 //!   Q F D H M J B A L R F11  same shortcuts as the Qt build
+//!   + - (also keypad)         adjust the orbit-quality multiplier
 
 use crate::backend::{self, BackendProbe, ComputeApi, Event, Worker};
-use crate::fractal::{Complex, Job, Precision, SetKind};
+use crate::fractal::{samples_for, Complex, Job, Precision, SetKind};
 use gtk4::cairo;
 use gtk4::gdk;
 use gtk4::glib;
@@ -34,6 +35,8 @@ struct AppState {
     max_iter: u32,
     iter_done: u32,
     iter_per_frame: u32,
+    /// Multiplier on the dynamic orbit budget (Buddhabrot sets).
+    quality: f64,
     show_hud: bool,
     fullscreen: bool,
     width: u32,
@@ -91,6 +94,7 @@ impl AppState {
             max_iter: 32,
             iter_done: 0,
             iter_per_frame: 32,
+            quality: 1.0,
             show_hud: true,
             fullscreen: false,
             width: 0,
@@ -164,6 +168,13 @@ fn request_chunk(worker: &Worker, st: &mut AppState) {
         height: st.height,
         begin,
         end,
+        samples: samples_for(
+            st.width,
+            st.height,
+            end,
+            st.set == SetKind::AntiBuddhabrot,
+            st.quality,
+        ),
         seed: (begin as u64)
             .wrapping_mul(2_654_435_761)
             .wrapping_add(0x9e37_79b9),
@@ -382,6 +393,21 @@ fn hud_rows(s: &AppState) -> Vec<String> {
         } else {
             format!("Iterations: {}", s.max_iter)
         },
+        if matches!(s.set, SetKind::Buddhabrot | SetKind::AntiBuddhabrot) {
+            format!(
+                "Quality: {:.2}x ({} orbits/px)",
+                s.quality,
+                samples_for(
+                    s.width,
+                    s.height,
+                    s.max_iter,
+                    s.set == SetKind::AntiBuddhabrot,
+                    s.quality,
+                )
+            )
+        } else {
+            format!("Quality: {:.2}x", s.quality)
+        },
         format!(
             "Fps: {:.2}",
             if s.frame_time_ms > 0.0 {
@@ -496,6 +522,8 @@ enum Action {
     Reset,
     ToggleHud,
     ToggleFullscreen,
+    QualityUp,
+    QualityDown,
 }
 
 fn action_for(key: gdk::Key) -> Option<Action> {
@@ -510,6 +538,8 @@ fn action_for(key: gdk::Key) -> Option<Action> {
         gdk::Key::a | gdk::Key::A => Action::Set(SetKind::AntiBuddhabrot),
         gdk::Key::l | gdk::Key::L => Action::Set(SetKind::LogisticMap),
         gdk::Key::r | gdk::Key::R => Action::Reset,
+        gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add => Action::QualityUp,
+        gdk::Key::minus | gdk::Key::KP_Subtract => Action::QualityDown,
         gdk::Key::F11 => Action::ToggleFullscreen,
         _ => return None,
     })
@@ -918,6 +948,16 @@ pub fn build(app: &gtk4::Application) {
                     Action::ToggleFullscreen => {
                         s.fullscreen = !s.fullscreen;
                         fullscreen = Some(s.fullscreen);
+                    }
+                    Action::QualityUp | Action::QualityDown => {
+                        let factor = if matches!(action, Action::QualityUp) {
+                            1.5
+                        } else {
+                            1.0 / 1.5
+                        };
+                        s.quality = (s.quality * factor).clamp(0.25, 64.0);
+                        restart(&mut s);
+                        need_render = true;
                     }
                 }
             }

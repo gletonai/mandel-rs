@@ -106,6 +106,9 @@ pub struct Job {
     /// Iteration range covered by this chunk.
     pub begin: u32,
     pub end: u32,
+    /// Random orbits per pixel for this chunk (Buddhabrot sets); every backend
+    /// receives this same value.
+    pub samples: u32,
     /// Seed for the random-orbit samplers.
     pub seed: u64,
 }
@@ -330,14 +333,16 @@ impl<T: Real> State<T> {
         }
 
         let anti = self.set == SetKind::AntiBuddhabrot;
-        // The GPU traces 2048-4096 orbits per pixel every chunk. That is out
-        // of reach for a CPU, so scale to a total-orbit budget instead.
-        let budget = orbit_budget(w, h) * if anti { 2 } else { 1 };
+        // The caller scales the orbit count with the iteration budget and the
+        // resolution; every backend gets the same samples-per-pixel value.
+        let budget = (job.samples.max(1) as usize)
+            .saturating_mul(w)
+            .saturating_mul(h)
+            .clamp(1, 1_000_000_000);
         let end = job.end.max(1);
 
-        // Both implementations sample exactly the visible rectangle, so every
-        // random orbit starts in frame. The CPU budget is much smaller than the
-        // GPU's 2048/4096 samples per pixel.
+        // Every backend samples the same visible rectangle with the same
+        // samples-per-pixel value.
         let cx = job.c0.0;
         let cy = job.c0.1;
         let rx = w as f64 * d;
@@ -523,12 +528,26 @@ fn write_color(dst: &mut [u8], intensity: f32, sqrt: bool) {
     dst[3] = 255; // A
 }
 
-fn orbit_budget(w: usize, h: usize) -> usize {
-    // A few orbits per pixel per chunk. The GPU can afford thousands; this
-    // keeps the CPU progressive render in the same order of magnitude as the
-    // escape-time chunks while still resolving the density structure.
-    let pixels = w.saturating_mul(h).max(1);
-    pixels.saturating_mul(8).clamp(100_000, 8_000_000)
+/// Random orbits per pixel for a chunk. The budget is scaled by the iteration
+/// limit and the resolution so the work per chunk stays roughly constant, then
+/// by the user's quality multiplier. Anti-Buddhabrot gets twice the base
+/// because bounded starting points are rare.
+pub fn samples_for(width: u32, height: u32, end: u32, anti: bool, quality: f64) -> u32 {
+    const REF_PIXELS: f64 = 1920.0 * 1080.0;
+    const REF_ITER: f64 = 64.0;
+    const BASE_SAMPLES: f64 = 8.0;
+
+    const MAX_ORBITS_PER_CHUNK: f64 = 1_000_000_000.0;
+
+    let pixels = (width.max(1) as f64) * (height.max(1) as f64);
+    let iter = end.max(1) as f64;
+    let mut samples = quality * BASE_SAMPLES * (REF_ITER / iter) * (REF_PIXELS / pixels);
+    if anti {
+        samples *= 2.0;
+    }
+    // One work cap for every backend, not a per-backend default.
+    samples = samples.min(MAX_ORBITS_PER_CHUNK / pixels);
+    samples.round().clamp(1.0, 8192.0) as u32
 }
 
 /// splitmix64: cheap, deterministic, and good enough for orbit sampling.
@@ -686,6 +705,7 @@ mod tests {
             height,
             begin: 0,
             end: 64,
+            samples: 16,
             seed: 12345,
         }
     }
